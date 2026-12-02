@@ -98,3 +98,648 @@
               <th class="py-3 px-4 text-right font-bold text-amber-800">每人應付 (3人分)</th>
             </tr>
           </thead>
+          <tbody class="divide-y divide-stone-200 text-xs sm:text-sm" id="compareTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 四個住宿方案卡片 -->
+    <section id="cardsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></section>
+
+  </main>
+
+  <!-- 全螢幕燈箱檢視照片 -->
+  <div id="lightbox" onclick="closeLightbox()" class="fixed inset-0 z-50 hidden bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="relative max-w-4xl w-full" onclick="event.stopPropagation()">
+      <button onclick="closeLightbox()" class="absolute -top-10 right-0 text-white hover:text-amber-300 text-sm font-bold">✕ 關閉預覽</button>
+      <img id="lightboxImg" src="" alt="飯店照片預覽" class="w-full max-h-[80vh] object-contain rounded-xl shadow-2xl" />
+      <p id="lightboxCaption" class="text-center text-white text-sm mt-3 font-medium"></p>
+    </div>
+  </div>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-stone-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-full shadow-lg"></div>
+
+  <script>
+    // ==========================================
+    // 1. Firebase Realtime Database 雲端設定
+    // ==========================================
+    const FIREBASE_DB_URL = "https://chiangmaivote-292a5-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const STATE_ENDPOINT = `${FIREBASE_DB_URL}/chiangmai2026_vote_v2.json`;
+
+    const VOTERS = ["Susan", "Jei", "Perry"];
+    const MAX_VOTES_PER_USER = 2;
+
+    // 住宿方案完整資料
+    const OPTIONS = [
+      {
+        id: "opt1",
+        shortName: "方案 1｜home + Cherlock",
+        title: "home Chiang Mai Hotel + Cherlock Hotel",
+        switchBadge: "🧳 換一次",
+        switchType: "switch",
+        totalPrice: 45570,
+        avgNightPrice: 9114,
+        perPersonPrice: 15190,
+        breakfastBadge: "🍳 全程皆含早餐",
+        breakfastIncluded: true,
+        locationStars: 4.5,
+        locationNote: "前 3 晚近古城/瓦洛洛市場；後 2 晚入住尼曼區私人泳池套房",
+        roomDetails: [
+          "12/26–12/29（3 晚）home Chiang Mai Hotel：雙房配置（Standard Queen Bed 3,630 + Superior King Bed 4,900 = 8,530 THB/晚）",
+          "12/29–12/31（2 晚）Cherlock Hotel：Pool Suite King 私人泳池套房（9,990 THB/晚）"
+        ],
+        tags: ["私人泳池", "雙重體驗", "前期分房睡更自在", "含早餐", "尼曼＋古城雙區"],
+        maps: [
+          { label: "home Chiang Mai", url: "https://www.google.com/maps/search/?api=1&query=home+Chiang+Mai+Hotel" },
+          { label: "Cherlock Hotel", url: "https://www.google.com/maps/search/?api=1&query=Cherlock+Hotel+Chiang+Mai" }
+        ],
+        photos: [
+          {
+            url: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1000&q=80",
+            label: "Cherlock Hotel｜Pool Suite 私人泳池套房氛圍"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1000&q=80",
+            label: "飯店泳池與熱帶度假庭院"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=80",
+            label: "home Chiang Mai｜溫潤木質雙人客房"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=1000&q=80",
+            label: "飯店現做早午餐與咖啡（含早餐）"
+          }
+        ]
+      },
+      {
+        id: "opt2",
+        shortName: "方案 2｜SYN Boutique",
+        title: "SYN Boutique Hotel",
+        switchBadge: "✨ 不換宿",
+        switchType: "stay",
+        totalPrice: 30445,
+        avgNightPrice: 6089,
+        perPersonPrice: 10148,
+        breakfastBadge: "🍳 含早餐",
+        breakfastIncluded: true,
+        locationStars: 4.5,
+        locationNote: "尼曼區北側靜巷，步行或搭車至 One Nimman / MAYA 百貨約 5 分鐘",
+        roomDetails: [
+          "12/26–12/31（5 晚同房）Sensory Suites 感官套房（6,089 THB/晚）"
+        ],
+        tags: ["藝廊級設計質感", "網美無邊際泳池", "不換宿免收行李", "含早餐", "尼曼生活圈"],
+        maps: [
+          { label: "SYN Boutique", url: "https://www.google.com/maps/search/?api=1&query=SYN+Boutique+Hotel+Chiang+Mai" }
+        ],
+        photos: [
+          {
+            url: "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=80",
+            label: "Sensory Suites｜現代時尚藝術套房"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=1000&q=80",
+            label: "戶外泳池與日光躺椅區"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1000&q=80",
+            label: "設計感大廳與休憩空間"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?auto=format&fit=crop&w=1000&q=80",
+            label: "精緻泰西式早餐拼盤（含早餐）"
+          }
+        ]
+      },
+      {
+        id: "opt3",
+        shortName: "方案 3｜Art Mai? Gallery",
+        title: "Art Mai? Gallery Nimman Hotel Chiang Mai",
+        switchBadge: "✨ 不換宿",
+        switchType: "stay",
+        totalPrice: 24475,
+        avgNightPrice: 4895,
+        perPersonPrice: 8158,
+        breakfastBadge: "🍳 含早餐",
+        breakfastIncluded: true,
+        locationStars: 5.0,
+        locationNote: "尼曼路 3 巷核心地段！下樓即咖啡廳、按摩店，步行 3 分鐘到 One Nimman",
+        roomDetails: [
+          "12/26–12/31（5 晚同房）Exclusive Pop Art - Family Friendly 普普藝術家庭房（4,895 THB/晚）"
+        ],
+        tags: ["CP 值最高", "尼曼核心超方便", "普普藝術主題", "不換宿", "含早餐"],
+        maps: [
+          { label: "Art Mai? Gallery", url: "https://www.google.com/maps/search/?api=1&query=Art+Mai+Gallery+Nimman+Hotel+Chiang+Mai" }
+        ],
+        photos: [
+          {
+            url: "https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=1000&q=80",
+            label: "Exclusive Pop Art｜鮮明藝術風格多人房"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1000&q=80",
+            label: "頂樓景觀泳池與城市視野"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=1000&q=80",
+            label: "舒適起居與休憩空間"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1525351484163-7529414342d8?auto=format&fit=crop&w=1000&q=80",
+            label: "自助式與現點熱食早餐（含早餐）"
+          }
+        ]
+      },
+      {
+        id: "opt4",
+        shortName: "方案 4｜The Tribe Nimman",
+        title: "The Tribe Nimman Boutique Hotel",
+        switchBadge: "✨ 不換宿",
+        switchType: "stay",
+        totalPrice: 58420,
+        avgNightPrice: 11684,
+        perPersonPrice: 19473,
+        breakfastBadge: "🚫 不含早餐",
+        breakfastIncluded: false,
+        locationStars: 5.0,
+        locationNote: "尼曼商圈精華位置，逛街美食極近，周邊早午餐名店林立",
+        roomDetails: [
+          "12/26–12/31（5 晚同房）Deluxe Triple Room 豪華三人房（11,684 THB/晚）"
+        ],
+        tags: ["三人獨立床位寬敞", "精品設計旅店", "尼曼黃金地段", "不換宿", "不含早餐"],
+        maps: [
+          { label: "The Tribe Nimman", url: "https://www.google.com/maps/search/?api=1&query=The+Tribe+Nimman+Boutique+Hotel+Chiang+Mai" }
+        ],
+        photos: [
+          {
+            url: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1000&q=80",
+            label: "Deluxe Triple Room｜寬敞三人專屬配置"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1000&q=80",
+            label: "精品泳池與戶外露台"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1000&q=80",
+            label: "質感衛浴與現代室內細節"
+          },
+          {
+            url: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1000&q=80",
+            label: "館內咖啡吧與輕食氛圍（本方案不含早餐）"
+          }
+        ]
+      }
+    ];
+
+    // 狀態結構：{ votes: { opt1: ["Susan"], opt2: [], ... }, notes: { Susan: "", Jei: "", Perry: "" } }
+    let appState = {
+      votes: { opt1: [], opt2: [], opt3: [], opt4: [] },
+      notes: { Susan: "", Jei: "", Perry: "" }
+    };
+
+    let selectedPhotoIndex = { opt1: 0, opt2: 0, opt3: 0, opt4: 0 };
+    let isSaving = false;
+
+    // ==========================================
+    // 2. 雲端同步讀寫（Firebase REST + 即時輪詢）
+    // ==========================================
+    function setSyncBadge(status, text) {
+      const el = document.getElementById("syncStatus");
+      if (status === "ok") {
+        el.className = "flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>${text}</span>`;
+      } else if (status === "saving") {
+        el.className = "flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span><span>${text}</span>`;
+      } else {
+        el.className = "flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200";
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>${text}</span>`;
+      }
+    }
+
+    function normalizeState(raw) {
+      const clean = {
+        votes: { opt1: [], opt2: [], opt3: [], opt4: [] },
+        notes: { Susan: "", Jei: "", Perry: "" }
+      };
+      if (!raw || typeof raw !== "object") return clean;
+      if (raw.votes) {
+        for (const opt of OPTIONS) {
+          const arr = Array.isArray(raw.votes[opt.id]) ? raw.votes[opt.id] : [];
+          clean.votes[opt.id] = arr.filter(v => VOTERS.includes(v));
+        }
+      }
+      if (raw.notes) {
+        for (const v of VOTERS) {
+          clean.notes[v] = typeof raw.notes[v] === "string" ? raw.notes[v] : "";
+        }
+      }
+      return clean;
+    }
+
+    async function fetchCloudState() {
+      if (isSaving) return;
+      try {
+        const res = await fetch(`${STATE_ENDPOINT}?t=${Date.now()}`);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const normalized = normalizeState(data);
+        const changed = JSON.stringify(normalized) !== JSON.stringify(appState);
+        appState = normalized;
+        setSyncBadge("ok", "🟢 雲端即時同步中");
+        if (changed) {
+          renderDynamicUI();
+        }
+      } catch (err) {
+        console.error(err);
+        setSyncBadge("err", "⚠️ 雲端連線異常，重試中");
+      }
+    }
+
+    async function pushCloudState() {
+      isSaving = true;
+      setSyncBadge("saving", "同步中...");
+      try {
+        const res = await fetch(STATE_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(appState)
+        });
+        if (!res.ok) throw new Error("Save failed");
+        setSyncBadge("ok", "🟢 雲端即時同步中");
+      } catch (err) {
+        console.error(err);
+        setSyncBadge("err", "⚠️ 儲存失敗，請檢查網路");
+        showToast("雲端同步失敗，請確認網路或 Firebase 權限");
+      } finally {
+        isSaving = false;
+      }
+    }
+
+    // ==========================================
+    // 3. 投票邏輯（每人最多投 2 票）
+    // ==========================================
+    function getUserVoteCount(voter) {
+      let count = 0;
+      for (const opt of OPTIONS) {
+        if ((appState.votes[opt.id] || []).includes(voter)) count++;
+      }
+      return count;
+    }
+
+    async function toggleVote(optionId, voter) {
+      const list = appState.votes[optionId] || [];
+      const idx = list.indexOf(voter);
+
+      if (idx > -1) {
+        // 取消該票
+        list.splice(idx, 1);
+        appState.votes[optionId] = list;
+        renderDynamicUI();
+        showToast(`已取消 ${voter} 的一票`);
+        await pushCloudState();
+      } else {
+        // 檢查是否已滿 2 票
+        const currentCount = getUserVoteCount(voter);
+        if (currentCount >= MAX_VOTES_PER_USER) {
+          showToast(`⚠️ ${voter} 已經投滿 ${MAX_VOTES_PER_USER} 票囉！請先點掉其中一票再改選`);
+          return;
+        }
+        list.push(voter);
+        appState.votes[optionId] = list;
+        renderDynamicUI();
+        showToast(`✅ ${voter} 投票成功（已用 ${currentCount + 1}/${MAX_VOTES_PER_USER} 票）`);
+        await pushCloudState();
+      }
+    }
+
+    async function updateNote(voter, value) {
+      appState.notes[voter] = value;
+      await pushCloudState();
+    }
+
+    async function resetAllVotes() {
+      if (!confirm("確定要清空 Susan、Jei、Perry 所有人的票數嗎？")) return;
+      appState.votes = { opt1: [], opt2: [], opt3: [], opt4: [] };
+      renderDynamicUI();
+      showToast("已清空全部票數");
+      await pushCloudState();
+    }
+
+    // ==========================================
+    // 4. 畫面渲染
+    // ==========================================
+    function formatNum(n) {
+      return n.toLocaleString("en-US");
+    }
+
+    function renderStars(score) {
+      const full = Math.floor(score);
+      const half = score % 1 >= 0.5;
+      let html = "";
+      for (let i = 0; i < full; i++) html += "★";
+      if (half) html += "½";
+      for (let i = Math.ceil(score); i < 5; i++) html += "☆";
+      return `${html} (${score.toFixed(1)})`;
+    }
+
+    function renderCompareTable() {
+      const tbody = document.getElementById("compareTableBody");
+      tbody.innerHTML = OPTIONS.map(opt => `
+        <tr class="hover:bg-amber-50/40">
+          <td class="py-3 px-4 font-bold text-stone-900">${opt.shortName}</td>
+          <td class="py-3 px-4">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${opt.switchType === 'switch' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+              ${opt.switchBadge}
+            </span>
+          </td>
+          <td class="py-3 px-4 text-stone-600 max-w-xs">${opt.roomDetails.join("；")}</td>
+          <td class="py-3 px-4 font-medium ${opt.breakfastIncluded ? 'text-emerald-700' : 'text-rose-600'}">${opt.breakfastBadge}</td>
+          <td class="py-3 px-4 text-right font-mono">${formatNum(opt.totalPrice)}</td>
+          <td class="py-3 px-4 text-right font-mono">${formatNum(opt.avgNightPrice)}</td>
+          <td class="py-3 px-4 text-right font-mono font-black text-amber-800">${formatNum(opt.perPersonPrice)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderCards() {
+      const grid = document.getElementById("cardsGrid");
+      grid.innerHTML = OPTIONS.map(opt => {
+        const activeIdx = selectedPhotoIndex[opt.id] || 0;
+        const activePhoto = opt.photos[activeIdx];
+        const votes = appState.votes[opt.id] || [];
+
+        const mapButtonsHtml = opt.maps.map(m => `
+          <a href="${m.url}" target="_blank" rel="noopener noreferrer"
+             title="在 Google 地圖查看 ${m.label}"
+             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition shrink-0">
+            <svg class="w-3.5 h-3.5 text-rose-500 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+            </svg>
+            <span>${m.label}</span>
+          </a>
+        `).join("");
+
+        const thumbsHtml = opt.photos.map((p, idx) => `
+          <button onclick="selectPhoto('${opt.id}', ${idx})"
+                  class="relative h-14 sm:h-16 rounded-lg overflow-hidden border-2 transition ${idx === activeIdx ? 'border-amber-500 opacity-100 scale-[1.02]' : 'border-transparent opacity-65 hover:opacity-95'}">
+            <img src="${p.url}" alt="${p.label}" class="w-full h-full object-cover" />
+            ${idx === 3 ? '<span class="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[10px] py-0.5 text-center">早餐/餐飲</span>' : ''}
+          </button>
+        `).join("");
+
+        const voterButtonsHtml = VOTERS.map(voter => {
+          const isVoted = votes.includes(voter);
+          return `
+            <button onclick="toggleVote('${opt.id}', '${voter}')"
+                    class="flex-1 py-2.5 px-3 rounded-xl font-bold text-sm border-2 transition flex items-center justify-center gap-1.5
+                    ${isVoted
+                      ? 'bg-amber-500 border-amber-600 text-white shadow-sm'
+                      : 'bg-white hover:bg-stone-50 border-stone-200 text-stone-700'}">
+              <span>${isVoted ? '❤️' : '🤍'}</span>
+              <span>${voter}</span>
+            </button>
+          `;
+        }).join("");
+
+        return `
+          <article class="bg-white rounded-3xl border border-stone-200 overflow-hidden card-shadow flex flex-col justify-between">
+            <div>
+              <!-- 頂部主圖與標籤 -->
+              <div class="relative h-60 sm:h-64 bg-stone-200 group cursor-pointer" onclick="openLightbox('${opt.id}')">
+                <img id="mainImg-${opt.id}" src="${activePhoto.url}" alt="${activePhoto.label}" class="w-full h-full object-cover transition duration-300" />
+                <div class="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-black/25"></div>
+
+                <!-- 換宿 / 不換宿標章 -->
+                <div class="absolute top-3.5 left-3.5 flex flex-wrap gap-2">
+                  <span class="px-3 py-1 rounded-full text-xs sm:text-sm font-black shadow-md
+                    ${opt.switchType === 'switch' ? 'bg-amber-400 text-stone-950' : 'bg-emerald-500 text-white'}">
+                    ${opt.switchBadge}
+                  </span>
+                  <span class="px-3 py-1 rounded-full text-xs font-bold shadow-md
+                    ${opt.breakfastIncluded ? 'bg-white/95 text-emerald-800' : 'bg-rose-600 text-white'}">
+                    ${opt.breakfastBadge}
+                  </span>
+                </div>
+
+                <!-- 票數徽章 -->
+                <div class="absolute top-3.5 right-3.5 bg-stone-900/85 text-white px-3 py-1 rounded-full text-xs font-bold backdrop-blur-sm">
+                  目前 ${votes.length} 票
+                </div>
+
+                <!-- 圖片說明與放大提示 -->
+                <div class="absolute bottom-3 inset-x-3.5 flex items-center justify-between text-white text-xs">
+                  <span class="font-medium truncate pr-2">${activePhoto.label}</span>
+                  <span class="bg-black/50 px-2 py-0.5 rounded shrink-0">🔍 點擊放大</span>
+                </div>
+              </div>
+
+              <!-- 4 張縮圖切換列 -->
+              <div class="grid grid-cols-4 gap-2 p-3 bg-stone-50 border-b border-stone-100">
+                ${thumbsHtml}
+              </div>
+
+              <!-- 飯店標題與 Google 地圖按鈕 -->
+              <div class="p-5 pb-3">
+                <div class="flex flex-wrap items-start justify-between gap-2 mb-2">
+                  <div>
+                    <span class="text-xs font-bold text-amber-700 tracking-wide">${opt.shortName}</span>
+                    <h3 class="text-lg sm:text-xl font-black text-stone-900 leading-snug">${opt.title}</h3>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${mapButtonsHtml}
+                  </div>
+                </div>
+
+                <!-- 景點方便度星等 -->
+                <div class="bg-amber-50/70 border border-amber-100 rounded-xl px-3.5 py-2 mb-3.5">
+                  <div class="flex items-center justify-between text-xs sm:text-sm">
+                    <span class="font-bold text-stone-700">📍 熱門景點方便度</span>
+                    <span class="font-black text-amber-600">${renderStars(opt.locationStars)}</span>
+                  </div>
+                  <p class="text-xs text-stone-600 mt-0.5">${opt.locationNote}</p>
+                </div>
+
+                <!-- 房型標註 -->
+                <div class="mb-3.5">
+                  <p class="text-xs font-bold text-stone-400 uppercase mb-1">🛏️ 入住房型</p>
+                  <ul class="space-y-1 text-xs sm:text-sm text-stone-700 font-medium">
+                    ${opt.roomDetails.map(r => `<li class="flex items-start gap-1.5"><span class="text-amber-600">•</span><span>${r}</span></li>`).join("")}
+                  </ul>
+                </div>
+
+                <!-- 特色風格標籤 -->
+                <div class="flex flex-wrap gap-1.5 mb-4">
+                  ${opt.tags.map(t => `<span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700"># ${t}</span>`).join("")}
+                </div>
+
+                <!-- 三層價格區塊 -->
+                <div class="grid grid-cols-3 gap-2 bg-stone-900 text-white rounded-2xl p-3.5 text-center">
+                  <div>
+                    <p class="text-[11px] text-stone-400">5 晚含稅總價</p>
+                    <p class="text-sm sm:text-base font-bold font-mono mt-0.5">฿${formatNum(opt.totalPrice)}</p>
+                  </div>
+                  <div class="border-x border-stone-700">
+                    <p class="text-[11px] text-stone-400">平均每晚</p>
+                    <p class="text-sm sm:text-base font-bold font-mono mt-0.5">฿${formatNum(opt.avgNightPrice)}</p>
+                  </div>
+                  <div class="bg-amber-500/20 rounded-xl py-0.5">
+                    <p class="text-[11px] text-amber-300 font-bold">每人應付 (÷3)</p>
+                    <p class="text-base sm:text-lg font-black font-mono text-amber-300 mt-0.5">฿${formatNum(opt.perPersonPrice)}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 底部三人投票按鈕列 -->
+            <div class="px-5 pb-5 pt-2">
+              <p class="text-xs font-bold text-stone-500 mb-2">🗳️ 點擊你的名字投票（每人最多選 2 個方案）：</p>
+              <div class="flex gap-2">
+                ${voterButtonsHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderScoreboard() {
+      const board = document.getElementById("scoreboard");
+      const counts = OPTIONS.map(o => (appState.votes[o.id] || []).length);
+      const maxVote = Math.max(...counts);
+
+      board.innerHTML = OPTIONS.map(opt => {
+        const voters = appState.votes[opt.id] || [];
+        const count = voters.length;
+        const pct = Math.round((count / VOTERS.length) * 100);
+        const isLeader = maxVote > 0 && count === maxVote;
+
+        return `
+          <div class="p-3.5 rounded-xl border ${isLeader ? 'border-amber-400 bg-amber-50/60' : 'border-stone-200 bg-stone-50/60'}">
+            <div class="flex items-center justify-between gap-1 mb-1.5">
+              <span class="text-xs font-bold text-stone-800 truncate">
+                ${isLeader ? '👑 ' : ''}${opt.shortName}
+              </span>
+              <span class="text-xs font-black px-2 py-0.5 rounded-full ${isLeader ? 'bg-amber-500 text-white' : 'bg-stone-200 text-stone-700'}">
+                ${count} 票
+              </span>
+            </div>
+            <div class="w-full h-2 bg-stone-200 rounded-full overflow-hidden mb-2">
+              <div class="h-full transition-all duration-300 ${isLeader ? 'bg-amber-500' : 'bg-stone-500'}" style="width: ${pct}%"></div>
+            </div>
+            <div class="text-[11px] text-stone-600 min-h-[16px]">
+              ${voters.length > 0 ? `支持者：<strong>${voters.join("、")}</strong>` : '<span class="text-stone-400">尚未有人投票</span>'}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 更新每人已投幾票提示
+      const quotaText = VOTERS.map(v => `${v}: ${getUserVoteCount(v)}/${MAX_VOTES_PER_USER}`).join(" ｜ ");
+      document.getElementById("voterQuotaBadge").textContent = quotaText;
+    }
+
+    function renderNotes() {
+      const container = document.getElementById("notesContainer");
+      // 若使用者正在輸入某個 input，避免重繪打斷游標
+      const activeId = document.activeElement ? document.activeElement.id : "";
+
+      container.innerHTML = VOTERS.map(voter => {
+        const val = appState.notes[voter] || "";
+        return `
+          <div class="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
+            <span class="text-xs font-black text-amber-800 shrink-0">${voter}：</span>
+            <input id="note-input-${voter}"
+                   type="text"
+                   value="${val.replace(/"/g, '&quot;')}"
+                   placeholder="輸入想法（例：想住私人泳池！）"
+                   onchange="updateNote('${voter}', this.value)"
+                   class="w-full bg-transparent text-xs sm:text-sm text-stone-800 focus:outline-none" />
+          </div>
+        `;
+      }).join("");
+
+      if (activeId && document.getElementById(activeId)) {
+        const el = document.getElementById(activeId);
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }
+
+    function renderDynamicUI() {
+      renderScoreboard();
+      renderCards();
+      renderNotes();
+    }
+
+    // ==========================================
+    // 5. 互動輔助功能（縮圖切換、燈箱、複製 LINE 摘要）
+    // ==========================================
+    function selectPhoto(optId, idx) {
+      selectedPhotoIndex[optId] = idx;
+      renderCards();
+    }
+
+    function openLightbox(optId) {
+      const opt = OPTIONS.find(o => o.id === optId);
+      const idx = selectedPhotoIndex[optId] || 0;
+      const photo = opt.photos[idx];
+      document.getElementById("lightboxImg").src = photo.url;
+      document.getElementById("lightboxCaption").textContent = `${opt.title} — ${photo.label}`;
+      document.getElementById("lightbox").classList.remove("hidden");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox").classList.add("hidden");
+    }
+
+    function toggleCompareTable() {
+      const wrapper = document.getElementById("compareTableWrapper");
+      const icon = document.getElementById("compareToggleIcon");
+      const isHidden = wrapper.classList.contains("hidden");
+      wrapper.classList.toggle("hidden");
+      icon.textContent = isHidden ? "收合明細 ▲" : "展開明細 ▼";
+    }
+
+    function copyLineSummary() {
+      const lines = [
+        "🇹🇭 清邁跨年住宿投票戰況（12/26–12/31｜每人最多 2 票）",
+        "------------------------"
+      ];
+      OPTIONS.forEach(opt => {
+        const voters = appState.votes[opt.id] || [];
+        lines.push(`${opt.shortName}（${opt.switchBadge}｜每人 ฿${formatNum(opt.perPersonPrice)}）`);
+        lines.push(`👉 ${voters.length} 票${voters.length ? `（${voters.join("、")}）` : ""}`);
+      });
+      lines.push("------------------------");
+      VOTERS.forEach(v => {
+        if (appState.notes[v]) lines.push(`💬 ${v}：${appState.notes[v]}`);
+      });
+      lines.push("🔗 投票連結：" + window.location.href);
+
+      navigator.clipboard.writeText(lines.join("\n")).then(() => {
+        showToast("✅ 已複製 LINE 戰況摘要，直接貼到群組即可！");
+      }).catch(() => {
+        showToast("複製失敗，請手動選取網址分享");
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add("hidden");
+      }, 2800);
+    }
+
+    // 初始化渲染與啟動每 2.5 秒雲端同步
+    renderCompareTable();
+    renderDynamicUI();
+    fetchCloudState();
+    setInterval(fetchCloudState, 2500);
+  </script>
+</body>
+</html>
